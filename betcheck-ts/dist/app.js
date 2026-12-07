@@ -84,6 +84,7 @@
     return {
       users: {},
       session: null,
+      // Copy each game (and its odds and props) so changing a score never changes SEED_GAMES itself.
       games: SEED_GAMES.map((g) => ({ ...g, odds: { ...g.odds }, props: g.props.map((p) => ({ ...p })) })),
       bets: [],
       messages: [],
@@ -131,11 +132,6 @@
   }
   function uid() {
     return Math.random().toString(36).slice(2, 10);
-  }
-  function hash(text) {
-    let h = 5381;
-    for (const ch of text) h = (h << 5) + h + ch.charCodeAt(0) | 0;
-    return String(h);
   }
   function teamFor(game, pick) {
     return pick === "home" ? game.home : pick === "away" ? game.away : "Draw";
@@ -186,19 +182,30 @@
 
   // src/state.ts
   var VIEWS = ["overview", "bets", "rewards", "social", "live"];
+  var DEFAULT_USERNAME = "Player";
   var state = loadState();
+  if (!state.users[DEFAULT_USERNAME]) {
+    state.users[DEFAULT_USERNAME] = { username: DEFAULT_USERNAME, passwordHash: "", points: START_POINTS, redemptions: [] };
+  }
+  state.session = DEFAULT_USERNAME;
   var ui = {
+    // Which page is showing. If the address ends in e.g. "#bets", start on that page; otherwise Overview.
     view: VIEWS.find((v) => `#${v}` === location.hash) ?? "overview",
-    authMode: "login",
+    // Which game's chat is selected (the first game to begin with).
     chatGameId: state.games[0]?.id ?? "",
+    // A one-time message shown at the top of the page, e.g. "Bet placed." Cleared after it is drawn.
     notice: "",
+    // The sport filter tab on Live & Trading ("ALL" shows every sport).
     liveSport: "ALL",
+    // The game opened on Live & Trading, or null to show the list of games.
     openGameId: null,
+    // The tab shown inside an opened game: markets (betting) or feed (chat).
     gameTab: "markets",
+    // The channel tab selected on the Social page.
     socialChannel: "global"
   };
   function me() {
-    return state.session ? state.users[state.session] : void 0;
+    return state.users[DEFAULT_USERNAME];
   }
   function gameById(id) {
     return state.games.find((g) => g.id === id);
@@ -208,20 +215,6 @@
   }
 
   // src/actions.ts
-  function register(username, password) {
-    if (!username) return "Pick a username.";
-    if (password.length < 4) return "Password must be at least 4 characters.";
-    if (state.users[username]) return "That username is taken.";
-    state.users[username] = { username, passwordHash: hash(password), points: START_POINTS, redemptions: [] };
-    state.session = username;
-    return null;
-  }
-  function login(username, password) {
-    const user = state.users[username];
-    if (!user || user.passwordHash !== hash(password)) return "Wrong username or password.";
-    state.session = username;
-    return null;
-  }
   function placeBet(gameId, sel, stake) {
     const user = me();
     const game = gameById(gameId);
@@ -356,9 +349,6 @@
 
   // src/views/shell.ts
   function renderTopbar(user) {
-    if (!user) {
-      return `<header class="topbar"><button class="brand" type="button"><span class="brand-mark">B</span><span>BET<em>CHECK</em></span></button></header>`;
-    }
     const navButton = (target, iconName, label) => `<button type="button" data-nav="${target}" class="${target === ui.view ? "active" : ""}">${icon(iconName)} ${label}</button>`;
     return `
   <header class="topbar">
@@ -372,29 +362,12 @@
     </nav>
     <div class="header-actions">
       <span class="points-pill">${user.points} PTS</span>
-      <button class="sync-button" type="button" data-action="logout">Log out</button>
       <button class="profile-button" type="button" title="${esc(user.username)}">${esc(initials(user.username))}</button>
     </div>
   </header>`;
   }
   function renderFooter() {
     return `<footer><span>BETCHECK</span><p>For fun, not for money. Points can't be cashed out. Play responsibly.</p><a href="https://www.ncpgambling.org/help-treatment/" target="_blank" rel="noreferrer">Get help</a></footer>`;
-  }
-  function renderAuth() {
-    const isLogin = ui.authMode === "login";
-    return `
-  <section class="auth-wrap">
-    <div class="panel auth-card">
-      <div class="eyebrow"><span></span> PLAY FOR POINTS. WIN REWARDS.</div>
-      <h1 class="auth-title">${isLogin ? "Log in" : "Create account"}</h1>
-      <form data-form="auth" class="stack">
-        <label>Username <input name="username" autocomplete="username" required></label>
-        <label>Password <input name="password" type="password" autocomplete="${isLogin ? "current-password" : "new-password"}" required></label>
-        <button type="submit" class="primary-button full">${isLogin ? "Log in" : `Sign up (${START_POINTS} free points)`}</button>
-      </form>
-      <p><button type="button" class="text-button" data-action="toggle-auth">${isLogin ? "No account? Sign up" : "Have an account? Log in"}</button></p>
-    </div>
-  </section>`;
   }
 
   // src/stats.ts
@@ -876,10 +849,6 @@
     const noticeHtml = ui.notice ? `<p class="notice">${esc(ui.notice)}</p>` : "";
     ui.notice = "";
     try {
-      if (!user) {
-        app.innerHTML = `<main class="app-shell">${renderTopbar(void 0)}<div class="content-wrap">${noticeHtml}${renderAuth()}</div>${renderFooter()}</main>`;
-        return;
-      }
       const content = ui.view === "overview" ? renderOverview(user) : ui.view === "bets" ? renderBetsPage(user) : ui.view === "rewards" ? renderRewards(user) : ui.view === "social" ? renderSocial(user) : renderLive(user);
       app.innerHTML = `<main class="app-shell">${renderTopbar(user)}<div class="content-wrap">${noticeHtml}${content}</div>${renderFooter()}</main>`;
     } catch (err) {
@@ -902,35 +871,33 @@
       return;
     }
     switch (target.dataset.action) {
-      case "toggle-auth":
-        ui.authMode = ui.authMode === "login" ? "register" : "login";
-        render();
-        break;
-      case "logout":
-        state.session = null;
-        save();
-        break;
+      // Clicked a game card on Live & Trading: open that game on its Markets tab.
       case "open-game":
         ui.openGameId = target.dataset.id ?? null;
         ui.gameTab = "markets";
         render();
         break;
+      // "All games" link: close the game and go back to the list.
       case "back-live":
         ui.openGameId = null;
         render();
         break;
+      // Sport filter tab (ALL, NBA, NFL, ...).
       case "sport":
         ui.liveSport = target.dataset.sport ?? "ALL";
         render();
         break;
+      // "Feed & Chat" or "Markets" tab inside an opened game.
       case "game-tab":
         ui.gameTab = target.dataset.tab === "feed" ? "feed" : "markets";
         render();
         break;
+      // Channel tab on the Social page.
       case "channel":
         ui.socialChannel = target.dataset.channel ?? "global";
         render();
         break;
+      // An odds button: place a bet.
       case "bet": {
         const row = target.closest(".market, .prop-row");
         const input = row?.querySelector("input[type=number]");
@@ -940,18 +907,22 @@
         save();
         break;
       }
+      // "Went over" / "Went under" buttons: enter a prop's result and pay out its bets.
       case "prop-result":
         ui.notice = setPropResult(target.dataset.game ?? "", target.dataset.prop ?? "", target.dataset.side === "under" ? "under" : "over");
         save();
         break;
+      // A sticker button in game chat: send it (costs points).
       case "sticker":
         ui.notice = postMessage(target.dataset.game ?? ui.chatGameId, "", target.dataset.id) ?? "Sticker sent!";
         save();
         break;
+      // "Redeem" on a reward card: buy it with points.
       case "redeem":
         ui.notice = redeem(target.dataset.id ?? "") ?? "";
         save();
         break;
+      // "Reset saved data" on the error screen: ask first, then wipe everything and reload the page.
       case "reset":
         if (confirm("Delete all BetCheck data saved in this browser?")) {
           clearState();
@@ -965,19 +936,15 @@
     const form = e.target;
     const data = new FormData(form);
     switch (form.dataset.form) {
-      case "auth": {
-        const username = String(data.get("username") ?? "").trim();
-        const password = String(data.get("password") ?? "");
-        const error = ui.authMode === "register" ? register(username, password) : login(username, password);
-        ui.notice = error ?? "";
-        break;
-      }
+      // "Update score" form inside an opened game.
       case "score":
         ui.notice = updateScore(form.dataset.game ?? "", String(data.get("home")), String(data.get("away")), String(data.get("status")));
         break;
+      // Game chat message box.
       case "chat":
         ui.notice = postMessage(form.dataset.game ?? "", String(data.get("text") ?? "")) ?? "";
         break;
+      // Post box on the Social page.
       case "post":
         ui.notice = createPost(form.dataset.channel ?? "global", String(data.get("text") ?? "")) ?? "";
         break;

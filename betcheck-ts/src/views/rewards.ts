@@ -3,7 +3,9 @@ import { User } from "../types";
 import { REWARDS } from "../store";
 import { esc, shortDate } from "../helpers";
 
+// The Rewards page: a card per reward, then a table of rewards already redeemed.
 export function renderRewards(user: User): string {
+  // One card per reward. Affordable ones get a lime "Redeem" button; others a disabled "Locked" button.
   const cards = REWARDS.map((r) => {
     const canAfford = user.points >= r.cost;
     return `<article class="panel reward-card">
@@ -16,6 +18,7 @@ export function renderRewards(user: User): string {
       </div>
     </article>`;
   }).join("");
+  // Redeemed rewards, newest first. slice() makes a copy so reverse() does not change the saved list.
   const history = user.redemptions.slice().reverse();
   return `
   <div class="page-heading">

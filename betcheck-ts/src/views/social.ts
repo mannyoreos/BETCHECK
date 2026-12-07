@@ -4,6 +4,7 @@ import { CHANNELS, FAKE_CHAT, FakeMessage } from "../fake";
 import { esc, icon, initials, timeAgo } from "../helpers";
 import { state, ui } from "../state";
 
+// One made-up post card (from fake.ts), with likes, comments and share shown.
 export function renderFakeMessage(m: FakeMessage): string {
   return `<article class="social-card">
     <div class="post-author">
@@ -15,6 +16,7 @@ export function renderFakeMessage(m: FakeMessage): string {
   </article>`;
 }
 
+// One real post card, written by the user and saved in state.posts.
 export function renderPost(post: Post): string {
   return `<article class="social-card">
     <div class="post-author">
@@ -25,13 +27,19 @@ export function renderPost(post: Post): string {
   </article>`;
 }
 
+// The Social page: channel tabs, a box to write a post, the posts, and a top-5 points leaderboard.
 export function renderSocial(user: User): string {
+  // One tab button per channel; the selected one is highlighted.
   const channelTabs = CHANNELS.map((c) =>
     `<button type="button" class="${c.id === ui.socialChannel ? "active" : ""}" data-action="channel" data-channel="${c.id}">${c.label}</button>`
   ).join("");
+  // Real posts in the selected channel (the latest 30 at most).
   const real = state.posts.filter((p) => p.channel === ui.socialChannel).slice(-30);
+  // Leaderboard: all accounts sorted by points, highest first, top 5 only.
   const top = Object.values(state.users).sort((a, b) => b.points - a.points).slice(0, 5);
+  // The selected channel's display name, e.g. "NBA".
   const channelLabel = CHANNELS.find((c) => c.id === ui.socialChannel)?.label ?? "Global";
+  // Made-up posts are listed first, then real posts newest first.
   return `
   <section class="social-layout">
     <div class="social-main">

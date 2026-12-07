@@ -7,18 +7,23 @@ import { curveFrom, netOf, streaks } from "../stats";
 import { MONEY_HERO } from "./moneyHero";
 import { renderBetTable } from "./bets";
 
+// Draws the Overview page. First works out all the numbers, then returns the page as HTML.
 export function renderOverview(user: User): string {
   const bets = myBets();
-  const settled = bets.filter((b) => b.status !== "open");
+  const settled = bets.filter((b) => b.status !== "open"); // bets that have a result
   const wins = bets.filter((b) => b.status === "won").length;
   const losses = bets.filter((b) => b.status === "lost").length;
-  const net = settled.reduce((sum, b) => sum + netOf(b), 0);
-  const winRate = wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0;
+  const net = settled.reduce((sum, b) => sum + netOf(b), 0); // total points won minus lost
+  const winRate = wins + losses ? Math.round((wins / (wins + losses)) * 100) : 0; // 0 if nothing settled yet
   const { current, best } = streaks(bets);
-  const curve = curveFrom(settled.map(netOf));
-  const netClass = net >= 0 ? "positive" : "negative";
+  const curve = curveFrom(settled.map(netOf)); // SVG paths for the points chart
+  const netClass = net >= 0 ? "positive" : "negative"; // green or red text
+  // The cheapest reward the user cannot afford yet, and how far along they are (0-100%).
   const nextReward = REWARDS.find((r) => r.cost > user.points);
   const progress = nextReward ? Math.min(100, Math.round((user.points / nextReward.cost) * 100)) : 100;
+
+  // Page sections, top to bottom: hero (text + floating money), four stat cards,
+  // points chart and next reward, then the six most recent bets.
 
   return `
   <section class="hero-panel">

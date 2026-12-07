@@ -1,3 +1,4 @@
+
 // The Live & Trading page: game list, game detail with markets (moneyline and props), and game chat.
 import { ChatMessage, Game, GameStatus, Pick, User } from "../types";
 import { STICKERS } from "../store";
@@ -5,15 +6,20 @@ import { FAKE_FEED } from "../fake";
 import { abbr, esc, icon, initials, teamFor } from "../helpers";
 import { gameById, state, ui } from "../state";
 
+// The three moneyline buttons, in the order they are shown.
 const PICKS: Pick[] = ["home", "draw", "away"];
+// The choices in the "Update score" status dropdown.
 const GAME_STATUSES: GameStatus[] = ["upcoming", "live", "final"];
 
+// The status text for a game: a red dot and the clock if live, "Final" if over, else its start time.
 export function statusText(g: Game): string {
   if (g.status === "live") return `<span class="live-dot"></span>${esc(g.clock ?? "LIVE")}`;
   if (g.status === "final") return "Final";
   return esc(g.clock ?? "Upcoming");
 }
 
+// One game card in the list. Clicking it opens the game (data-action="open-game").
+// When a game is final, the losing team's row is dimmed.
 export function renderGameCard(g: Game): string {
   const homeWon = g.status === "final" && g.homeScore > g.awayScore;
   const awayWon = g.status === "final" && g.awayScore > g.homeScore;
@@ -26,6 +32,8 @@ export function renderGameCard(g: Game): string {
   </article>`;
 }
 
+// The live feed column on the right. It shows the made-up FAKE_FEED plays from fake.ts.
+// Its All / Scoring / Props tabs are for looks only and do nothing yet.
 export function renderFeedAside(): string {
   return `
   <aside class="feed-col panel">
@@ -41,8 +49,11 @@ export function renderFeedAside(): string {
   </aside>`;
 }
 
+// The list of all games, with sport filter tabs on top and the feed on the right.
 export function renderGameList(user: User): string {
+  // Filter tabs: "ALL" plus each sport that has a game, listed once (a Set drops repeats).
   const sports = ["ALL", ...Array.from(new Set(state.games.map((g) => g.sport)))];
+  // Only the games in the selected sport (or every game for "ALL").
   const games = state.games.filter((g) => ui.liveSport === "ALL" || g.sport === ui.liveSport);
   return `
   <div class="page-heading">
@@ -63,8 +74,11 @@ export function renderGameList(user: User): string {
   </div>`;
 }
 
+// The Markets tab of an opened game: moneyline box, player props, and the manual score form.
 export function renderMarkets(g: Game): string {
-  const closed = g.status === "final";
+  const closed = g.status === "final"; // finished games disable all bet buttons
+  // Moneyline: one odds button per pick, and a number box for how many points to bet.
+  // main.ts finds this number box by looking inside the button's ".market" box.
   const moneyline = `
   <article class="market panel">
     <div class="market-head"><b>Moneyline</b><span class="muted">Win · Draw · Lose</span></div>
@@ -75,14 +89,18 @@ export function renderMarkets(g: Game): string {
     <div class="stake-row"><input type="number" min="1" step="1" placeholder="Points" aria-label="Points to bet"><span class="muted">Win pays stake × odds</span></div>
   </article>`;
 
+  // One box per player prop (or a message if the game has none).
   const props = g.props.length
     ? g.props.map((p) => {
-        const settled = p.result !== undefined;
+        const settled = p.result !== undefined; // result already entered
+        // Settled: show the result. Otherwise: Over and Under odds buttons.
         const side = settled
           ? `<span class="prop-result">Settled: ${p.result?.toUpperCase()}</span>`
           : `<button type="button" class="odds-btn" data-action="bet" data-kind="prop" data-game="${g.id}" data-prop="${p.id}" data-side="over" ${closed ? "disabled" : ""}><span>Over ${p.line}</span><strong>${p.over}x</strong></button>
              <button type="button" class="odds-btn" data-action="bet" data-kind="prop" data-game="${g.id}" data-prop="${p.id}" data-side="under" ${closed ? "disabled" : ""}><span>Under ${p.line}</span><strong>${p.under}x</strong></button>`;
+        // The points box, only while the prop can still be bet on.
         const stake = settled ? "" : `<input type="number" min="1" step="1" placeholder="Pts" aria-label="Points to bet">`;
+        // Once the game is final and the prop has no result yet, show "Went over" / "Went under" buttons.
         const settle = settled || !closed
           ? ""
           : `<div class="prop-settle"><span class="muted">Enter result:</span>
@@ -96,6 +114,8 @@ export function renderMarkets(g: Game): string {
       }).join("")
     : `<p class="muted">No player props for this game.</p>`;
 
+  // Put it together. The score form sits in a <details> box that opens when clicked;
+  // submitting it is handled by the "score" case in main.ts.
   return `
   ${moneyline}
   <h3 class="small-heading">Player props</h3>
@@ -113,7 +133,9 @@ export function renderMarkets(g: Game): string {
   </details>`;
 }
 
+// One chat message: the sender's badge and name, then their text or sticker.
 export function renderMessage(m: ChatMessage): string {
+  // If the message is a sticker, look up its label (e.g. "🔥 Fire").
   const sticker = m.stickerId ? STICKERS.find((s) => s.id === m.stickerId) : undefined;
   const body = sticker ? `<span class="sticker">${esc(sticker.label)}</span>` : esc(m.text ?? "");
   return `<div class="chat-message">
@@ -122,7 +144,9 @@ export function renderMessage(m: ChatMessage): string {
   </div>`;
 }
 
+// The Feed & Chat tab of an opened game: messages, a box to type in, and sticker buttons.
 export function renderGameChat(g: Game): string {
+  // This game's messages only, the latest 40 at most.
   const messages = state.messages.filter((m) => m.gameId === g.id).slice(-40);
   return `
   <div class="chat-list">
@@ -138,9 +162,11 @@ export function renderGameChat(g: Game): string {
   </div>`;
 }
 
+// An opened game: back link, big scoreboard, the two tabs, and the selected tab's content.
 export function renderGameDetail(g: Game): string {
   const homeWon = g.status === "final" && g.homeScore > g.awayScore;
   const awayWon = g.status === "final" && g.awayScore > g.homeScore;
+  // Show chat or betting markets depending on which tab is selected.
   const content = ui.gameTab === "feed" ? renderGameChat(g) : renderMarkets(g);
   return `
   <button type="button" class="back-link" data-action="back-live">${icon("back", 16)} All games</button>
@@ -164,11 +190,12 @@ export function renderGameDetail(g: Game): string {
   </div>`;
 }
 
+// The Live & Trading page. Shows the opened game if there is one, otherwise the list of games.
 export function renderLive(user: User): string {
   if (ui.openGameId) {
     const g = gameById(ui.openGameId);
     if (g) return renderGameDetail(g);
-    ui.openGameId = null;
+    ui.openGameId = null; // the opened game no longer exists, so go back to the list
   }
   return renderGameList(user);
 }

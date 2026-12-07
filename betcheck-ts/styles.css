@@ -141,14 +141,6 @@ select option { background: #111412; }
 .small { font-size: 11px; margin-top: 12px; }
 .small-heading { margin: 18px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: #9ba29e; }
 
-/* Auth */
-.auth-wrap { display: flex; justify-content: center; padding: 60px 0; }
-.auth-card { width: min(420px, 100%); padding: 32px; }
-.auth-title { margin: 18px 0 22px; text-transform: uppercase; letter-spacing: -1.5px; font-size: 44px; font-weight: 900; line-height: 1; }
-.stack { display: flex; flex-direction: column; gap: 14px; }
-.stack label { display: flex; flex-direction: column; gap: 6px; font-size: 9px; font-weight: 900; letter-spacing: 1.2px; color: #8b938e; }
-.auth-card .text-button { margin-top: 18px; border: 0; background: none; color: var(--lime); font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .6px; cursor: pointer; padding: 0; }
-
 /* Top bar extras */
 .topbar .brand { color: #f6f8f6; font-family: inherit; }
 .topbar .header-actions button { cursor: pointer; }

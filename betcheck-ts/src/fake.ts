@@ -2,6 +2,7 @@
 // Replace these with real data when the app has users and games feeding it.
 import { Channel } from "./types";
 
+// The channel tabs on the Social page: the id used in code, and the name shown on the tab.
 export const CHANNELS: { id: Channel; label: string }[] = [
   { id: "global", label: "Global" },
   { id: "nfl", label: "NFL" },
@@ -10,13 +11,15 @@ export const CHANNELS: { id: Channel; label: string }[] = [
   { id: "mls", label: "MLS" },
 ];
 
+// One made-up post on the Social page.
 export interface FakeMessage {
   user: string;
   text: string;
   likes: number;
-  minsAgo: number;
+  minsAgo: number; // shown as "12m ago"; it never changes
 }
 
+// Made-up posts for each Social channel. Always shown above the real posts.
 export const FAKE_CHAT: Record<Channel, FakeMessage[]> = {
   global: [
     { user: "JayMoney", text: "Banking on the Sharks at home tonight. Their defense has been different all season.", likes: 84, minsAgo: 12 },
@@ -49,6 +52,7 @@ export const FAKE_CHAT: Record<Channel, FakeMessage[]> = {
   ],
 };
 
+// One made-up play in the live feed on the right side of Live & Trading.
 export interface FeedItem {
   player: string;
   headline: string;
@@ -58,6 +62,7 @@ export interface FeedItem {
   minsAgo: number;
 }
 
+// The made-up live feed. The same items show for every game.
 export const FAKE_FEED: FeedItem[] = [
   { player: "J. Carter", headline: "0/2 free throws", detail: "J. Carter · 20 pts", reactions: 401, comments: 446, minsAgo: 1 },
   { player: "M. Vega", headline: "Missed 25' three", detail: "M. Vega · 2/7", reactions: 352, comments: 233, minsAgo: 2 },
