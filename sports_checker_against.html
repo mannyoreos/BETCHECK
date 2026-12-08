@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Player Compare</title>
+<style>
+  /* Page background: the arena image for NBA; body.nfl (added by JS) swaps in the football field */
+  body { margin: 0; min-height: 100vh; background: #000 url("arena.jpg") center / cover fixed; font-family: Arial, sans-serif; color: #fff; }
+  body.nfl { background-image: url("nfl_field.jpg"); }
+  /* Dark overlay over the background so the text and boxes stay readable */
+  .shade { min-height: 100vh; background: rgba(0,0,0,.35); padding: 20px; box-sizing: border-box; }
+  /* Row of league tabs and NFL position tabs */
+  .top { max-width: 900px; margin: 0 auto 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .tab { background: rgba(0,0,0,.6); color: #ccc; border: 1px solid #444; border-radius: 6px; padding: 8px 16px; font-weight: bold; cursor: pointer; }
+  .tab.on { background: #ffd400; color: #111; border-color: #ffd400; } /* selected tab is yellow */
+  /* Two dropdown panels (team + player) side by side */
+  .controls { max-width: 900px; margin: 0 auto 20px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .controls div { background: rgba(0,0,0,.6); padding: 10px; border-radius: 8px; }
+  label { font-size: 11px; text-transform: uppercase; color: #ccc; }
+  select { width: 100%; box-sizing: border-box; background: #111; color: #fff; border: 1px solid #444; border-radius: 4px; padding: 6px; margin: 3px 0 8px; }
+  /* The red (player 1) and blue (player 2) sides, side by side */
+  .poster { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; }
+  .side { padding: 20px; text-align: center; min-height: 260px; }
+  .red { background: linear-gradient(160deg, rgba(200,16,46,.6), rgba(90,0,16,.6)); }   /* 60% opaque red */
+  .blue { background: linear-gradient(160deg, rgba(29,78,216,.6), rgba(11,31,92,.6)); } /* 60% opaque blue */
+  /* Round headshot (or initials placeholder) */
+  .pic { width: 180px; height: 180px; border-radius: 50%; object-fit: cover; border: 4px solid #fff; background: #222; display: flex; align-items: center; justify-content: center; margin: 0 auto; font-size: 48px; font-weight: bold; }
+  .pic.logo { object-fit: contain; background: #fff; padding: 16px; box-sizing: border-box; } /* team logos for DEF */
+  .name { font-size: 26px; font-weight: 900; text-transform: uppercase; margin: 12px 0 0; }
+  .sub { font-size: 13px; color: #ddd; margin-top: 4px; }
+  /* Photo and the "Last 5 games" box sit side by side inside each colored panel */
+  .card { display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap; }
+  .card .who { text-align: center; }
+  .last5 { background: rgba(0,0,0,.6); border-radius: 8px; padding: 10px 12px; min-width: 170px; text-align: left; }
+  .last5 h4 { margin: 0 0 6px; font-size: 12px; text-transform: uppercase; color: #ffd400; }
+  .last5 .row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; padding: 4px 0; border-top: 1px solid #333; }
+  .last5 .row b { color: #fff; }
+  .last5 .msg { font-size: 13px; color: #ccc; }
+  /* Three columns: player 1 value | stat label | player 2 value */
+  .stats { max-width: 900px; margin: 0 auto; display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: center; padding: 16px 0; }
+  .val { background: #fff; color: #111; font-size: 26px; font-weight: 900; padding: 10px 0; border-radius: 6px; text-align: center; }
+  .val.lead { background: #ffd400; } /* the better value in each row is yellow */
+  .label { background: #fff; color: #111; font-weight: 900; padding: 10px 18px; border-radius: 6px; text-align: center; }
+  .winner, .status { text-align: center; font-size: 18px; font-weight: bold; margin-top: 10px; text-shadow: 0 2px 4px #000; }
+  .status { font-weight: normal; font-size: 15px; } /* loading / error messages */
+</style>
+</head>
+<body>
+<div class="shade">
+  <!-- League tabs (NBA/NFL) are added here by the buttons with data-league; the position bar is for NFL only -->
+  <div class="top">
+    <button class="tab on" data-league="NBA">NBA</button>
+    <button class="tab" data-league="NFL">NFL</button>
+    <span id="posBar" style="display:none; gap:6px; display:none;"></span>
+  </div>
+
+  <!-- Team and player dropdowns for each side; filled in by the script -->
+  <div class="controls">
+    <div>
+      <label>Player 1 team</label><select id="t1"></select>
+      <label>Player 1</label><select id="p1"></select>
+    </div>
+    <div>
+      <label>Player 2 team</label><select id="t2"></select>
+      <label>Player 2</label><select id="p2"></select>
+    </div>
+  </div>
+
+  <!-- Player cards (photo, name, team) are rendered into these two sides -->
+  <div class="poster">
+    <div class="side red" id="side1"></div>
+    <div class="side blue" id="side2"></div>
+  </div>
+
+  <!-- Stat rows, the "who leads" line, and the status/error text -->
+  <div class="stats" id="stats"></div>
+  <div class="winner" id="winner"></div>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+  // NFL positions shown in the position bar
+  const NFL_POS = ["QB", "RB", "WR", "TE", "K", "DEF"];
+  // Current league, selected NFL position, and the players loaded so far, keyed by league
+  const state = { league: "NBA", pos: "QB", data: {} };
+  // Short helper for getElementById
+  const $ = (id) => document.getElementById(id);
+
+  // Players for the current league (and position, for NFL)
+  function pool() {
+    const all = state.data[state.league] || [];
+    return state.league === "NFL" ? all.filter(p => p.position === state.pos) : all;
+  }
+
+  // Replace a <select>'s options with the given list, marking one as selected
+  function fill(sel, options, selected) {
+    sel.innerHTML = options.map(o => `<option ${o === selected ? "selected" : ""}>${o}</option>`).join("");
+  }
+
+  // Sorted, unique team names for a league
+  function teamsFor(league) {
+    return [...new Set((state.data[league] || []).map(p => p.team))].sort();
+  }
+
+  // Sorted player names on a team (within the current pool)
+  function playersFor(team) {
+    return pool().filter(p => p.team === team).map(p => p.name).sort();
+  }
+
+  // Keep the current selections when possible, otherwise fall back to the first option.
+  function refreshSelects(keep = true) {
+    const teams = teamsFor(state.league);
+    const t1Val = keep && teams.includes($("t1").value) ? $("t1").value : teams[0];
+    const t2Val = keep && teams.includes($("t2").value) ? $("t2").value : teams[1] || teams[0];
+    fill($("t1"), teams, t1Val);
+    fill($("t2"), teams, t2Val);
+    refreshPlayers(keep);
+  }
+
+  // Refill the two player dropdowns from their team, then redraw the comparison
+  function refreshPlayers(keep = true) {
+    const list1 = playersFor($("t1").value);
+    const list2 = playersFor($("t2").value);
+    fill($("p1"), list1, keep && list1.includes($("p1").value) ? $("p1").value : list1[0]);
+    fill($("p2"), list2, keep && list2.includes($("p2").value) ? $("p2").value : list2[0]);
+    render();
+  }
+
+  // Find a player object by name and team in the loaded data
+  function findPlayer(name, team) {
+    return pool().find(p => p.name === name && p.team === team) || (state.data[state.league] || []).find(p => p.name === name && p.team === team);
+  }
+
+  // Photo for a player; falls back to initials if the image fails to load.
+  // Defense cards use the team logo with a white background.
+  function pic(p) {
+    const initials = p.name.split(" ").map(w => w[0] || "").join("").slice(0, 2).toUpperCase();
+    const isLogo = p.position === "DEF";
+    return p.headshot
+      ? `<img class="pic ${isLogo ? "logo" : ""}" src="${p.headshot}" alt="${p.name}" onerror="this.outerHTML='<div class=pic>${initials}</div>'">`
+      : `<div class="pic">${initials}</div>`;
+  }
+
+  // Draw both player cards and the stat comparison
+  function render() {
+    const a = findPlayer($("p1").value, $("t1").value);
+    const b = findPlayer($("p2").value, $("t2").value);
+    // Nothing to show yet: clear the panels
+    if (!a || !b) { $("side1").innerHTML = $("side2").innerHTML = ""; $("stats").innerHTML = ""; $("winner").textContent = ""; return; }
+
+    // Photo + name on the left of each panel, the last-5 box right beside it
+    $("side1").innerHTML = `<div class="card"><div class="who">${pic(a)}<div class="name">${a.name}</div><div class="sub">${a.team}${a.position ? " · " + a.position : ""}</div></div>${last5Box(a)}</div>`;
+    $("side2").innerHTML = `<div class="card"><div class="who">${pic(b)}<div class="name">${b.name}</div><div class="sub">${b.team}${b.position ? " · " + b.position : ""}</div></div>${last5Box(b)}</div>`;
+
+    // Only compare when both players have the same stat labels (same position)
+    if (a.labels.join() !== b.labels.join()) {
+      $("stats").innerHTML = "";
+      $("winner").textContent = "Pick two players at the same position to compare stats.";
+      return;
+    }
+
+    // Build one row per stat; count how many stats each player wins
+    let rows = "", winsA = 0, winsB = 0;
+    a.labels.forEach((label, i) => {
+      const x = Number(a.values[i]), y = Number(b.values[i]);
+      if (x > y) winsA++;
+      if (y > x) winsB++;
+      rows += `<div class="val ${x > y ? "lead" : ""}">${a.values[i]}</div>
+               <div class="label">${label}</div>
+               <div class="val ${y > x ? "lead" : ""}">${b.values[i]}</div>`;
+    });
+    $("stats").innerHTML = rows;
+    // Summary line: who leads, or a tie
+    $("winner").textContent = winsA === winsB ? "Even matchup"
+      : `${winsA > winsB ? a.name : b.name} leads ${Math.max(winsA, winsB)} of ${a.labels.length} stats`;
+  }
+
+  // Last-5 averages, cached per player: "loading", "error", or the data from the server
+  state.last5 = {};
+
+  // Fetch a player's last-5 averages once, then redraw the comparison
+  async function loadLast5(p) {
+    const key = `${state.league}:${p.id}`;
+    state.last5[key] = "loading";
+    try {
+      const res = await fetch(`/api/last5?league=${state.league}&id=${p.id}&pos=${p.position}`);
+      if (!res.ok) throw new Error(await res.text());
+      state.last5[key] = await res.json(); // null when the player has no games yet
+    } catch {
+      state.last5[key] = "error";
+    }
+    render();
+  }
+
+  // The "Last 5 games" box for one player (starts loading the data the first time)
+  function last5Box(p) {
+    if (!p.id) return `<div class="last5"><h4>Last 5 games</h4><div class="msg">No game log for team defenses</div></div>`;
+    const key = `${state.league}:${p.id}`;
+    const hit = state.last5[key];
+    if (hit === undefined) loadLast5(p);
+    if (hit === undefined || hit === "loading") return `<div class="last5"><h4>Last 5 games</h4><div class="msg">Loading...</div></div>`;
+    if (hit === "error" || hit === null) return `<div class="last5"><h4>Last 5 games</h4><div class="msg">No recent games</div></div>`;
+    const rows = hit.labels.map((label, i) => `<div class="row"><span>${label}</span><b>${hit.values[i]}</b></div>`).join("");
+    return `<div class="last5"><h4>Last ${hit.games} game${hit.games === 1 ? "" : "s"} · avg</h4>${rows}</div>`;
+  }
+
+  // Show the NFL position bar (only when NFL is selected) and highlight the current position
+  function showPositions() {
+    const bar = $("posBar");
+    bar.style.display = state.league === "NFL" ? "flex" : "none";
+    bar.innerHTML = NFL_POS.map(p => `<button class="tab ${p === state.pos ? "on" : ""}" data-pos="${p}">${p}</button>`).join("");
+  }
+
+  // Switch leagues: update the tabs and background, fetch the data the first time, then refill the dropdowns
+  async function loadLeague(league) {
+    state.league = league;
+    document.querySelectorAll("[data-league]").forEach(b => b.classList.toggle("on", b.dataset.league === league));
+    document.body.classList.toggle("nfl", league === "NFL"); // switches the background image via CSS
+    showPositions();
+    // Only fetch from the server if this league hasn't been loaded yet this session
+    if (!state.data[league]) {
+      $("status").textContent = `Loading ${league} from ESPN... the first load can take a minute.`;
+      try {
+        const res = await fetch(`/api/players?league=${league}`);
+        if (!res.ok) throw new Error(await res.text());
+        state.data[league] = (await res.json()).players;
+        $("status").textContent = "";
+      } catch (err) {
+        $("status").textContent = err.message;
+        return;
+      }
+    }
+    refreshSelects(false);
+  }
+
+  // Wire up the league tabs
+  document.querySelectorAll("[data-league]").forEach(b => b.onclick = () => loadLeague(b.dataset.league));
+  // Position bar: click a position to filter the player lists
+  $("posBar").onclick = (e) => {
+    const pos = e.target.dataset.pos;
+    if (!pos) return; // clicked the bar itself, not a button
+    state.pos = pos;
+    showPositions();
+    refreshPlayers(false);
+  };
+  // Changing a team refreshes that side's player list; changing a player redraws the comparison
+  $("t1").onchange = () => refreshPlayers(false);
+  $("t2").onchange = () => refreshPlayers(false);
+  $("p1").onchange = render;
+  $("p2").onchange = render;
+
+  // Load NBA when the page opens
+  loadLeague("NBA");
+</script>
+</body>
+</html>
